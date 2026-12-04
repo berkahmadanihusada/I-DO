@@ -1218,6 +1218,12 @@
         }
       }
 
+      function setMe(me) {
+        S.me = me;
+        save();
+        render();
+      }
+
       function start(c, me, session) {
         sb = c;
         if (me) S.me = me;
@@ -1243,9 +1249,36 @@
     const CLI = { c: null, email: '', me: null, pend: 0 };
     function profHTML() {
       const me = CLI.me || {},
-            p = me.peran === 'admin' ? 'Admin' : me.peran === 'staf' ? 'Staf gudang' : '-';
+         p = me.peran === 'admin' ? 'Admin' : me.peran === 'staf' ? 'Staf gudang' : '-';
       return `<div class="card"><b>👤 Profil</b><div class="row"><span>Nama</span><b>${esc(me.nama || '-')}</b></div><div class="row"><span>Email</span><span>${esc(CLI.email || '-')}</span></div><div class="row"><span>Peran</span><b>${p}</b></div></div>
-        <div class="card"><button onclick="pwChange()">Ganti password</button> <button onclick="keluar()">Keluar</button></div>`;
+        <div class="card"><button class="p" onclick="editProfil()">Edit nama</button> <button onclick="pwChange()">Ganti password</button> <button onclick="keluar()">Keluar</button></div>`;
+    }
+    function editProfil() {
+      if (!CLI.c || !navigator.onLine) return alert('Edit nama butuh internet.');
+      form(
+        'Edit nama profil',
+        [['nama', 'Nama lengkap', 'text']],
+        { nama: CLI.me?.nama || '' },
+        async f => {
+          const nama = f.nama.trim();
+          if (!nama) return alert('Nama tidak boleh kosong.');
+
+          const { data: { session } } = await CLI.c.auth.getSession();
+          const uid = session?.user.id;
+          if (!uid) return alert('Sesi habis, silakan masuk ulang.');
+
+          const { data, error } = await CLI.c.from('profil').update({ nama }).eq('user_id', uid).select().maybeSingle();
+          if (error) return alert('Gagal menyimpan nama: ' + error.message);
+          if (!data) return alert('Perubahan ditolak database. Pastikan izin update profil sendiri sudah aktif di Supabase.');
+          await CLI.c.auth.updateUser({ data: { nama } });
+
+          CLI.me = { ...CLI.me, ...data, nama };
+          localStorage.setItem('ME', JSON.stringify(CLI.me));
+
+          if (CLI.me?.peran === 'staf') STAF.setMe(CLI.me);
+          else render();
+        }
+      );
     }
     function pwChange() {
       if (!CLI.c || !navigator.onLine) return alert('Ganti password butuh internet.');
